@@ -1,0 +1,25 @@
+
+[Unit]
+Description=Rewrite Cantonese Word-of-the-Day emails so Subject contains the jyutping of the word or phrase
+After=dovecot.service
+
+
+[Service]
+User=vmail
+Group=vmail
+
+## ExecStart=/usr/bin/inotifywait --monitor -e create,move /home/vmail/bclug.ca/admin/email/.INBOX.Cantonese\ WotD.raw/cur/ --format "%w%f" | "while read email ; do echo "NEW FILE:${email}"; python3 /home/uid1/email_Cantonese_Word_of_the_Day.py "${email}" ; done"
+## ExecStart=bash -c /home/uid1/Projects/cantonese-WotD/inotify.sh
+
+ExecStart=/home/uid1/Projects/cantonese-WotD/inotify.sh
+
+## ExecStart=/usr/bin/env bash -c 'inotifywait --monitor --event create,move --format "%w%f" /home/vmail/bclug.ca/admin/email/.INBOX.Cantonese WotD.raw/cur/ | while read email ; do echo "NEW FILE:$email"; /usr/bin/python3 /home/uid1/Projects/cantonese-WotD/email_Cantonese_Word_of_the_Day.py "$email"; done'
+
+Type=simple
+Restart=always
+## Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
+
