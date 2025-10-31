@@ -44,7 +44,7 @@ msg_file_output = None
 
 ## Switched Dovecot to LAYOUT=fs, folder paths now map to directories:
 ## msg_folder_output = "/home/vmail/bclug.ca/admin/email/.INBOX.Cantonese WotD/new"
-msg_folder_output = "/home/vmail/bclug.ca/admin/email/INBOX/Cantonese WotD/new"
+msg_folder_output = "/home/vmail/bclug.ca/admin/INBOX/Cantonese WotD/new"
 
 
 try:
