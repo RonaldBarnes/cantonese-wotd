@@ -29,12 +29,23 @@ import sys
 from os.path import basename, exists
 from shutil import chown
 
+from time import sleep
+
+## Sleep a few seconds to allow IMAP to rename the file with codes indicating
+## read status, etc. i.e. timestamp.msgID.domain.tld.2,a: or something:
+sleep(5)
+
 
 ## Nifty method to display as key=value:
 ## print( f"{sys.argv[0]=}" )
 
 msg_file_input = None
 msg_file_output = None
+
+## Switched Dovecot to LAYOUT=fs, folder paths now map to directories:
+## msg_folder_output = "/home/vmail/bclug.ca/admin/email/.INBOX.Cantonese WotD/new"
+msg_folder_output = "/home/vmail/bclug.ca/admin/email/INBOX/Cantonese WotD/new"
+
 
 try:
 	msg_file_input = sys.argv[1];
@@ -54,18 +65,24 @@ except IndexError:
 ## sys.exit()
 
 
+## Email message:
+message = None
+
 
 ## Read an email message from a Maildir file:
-with open(msg_file_input, 'rb') as fp:
-	message = BytesParser(policy=default).parse(fp)
+try:
+	with open(msg_file_input, 'rb') as fp:
+		message = BytesParser(policy=default).parse(fp)
+except FileNotFoundError:
+	sys.exit(f"File \"{msg_file_input}\" not found - moved by IMAP?")
 
 
 #  Now the header items can be accessed as a dictionary:
-## print( f"To: {message['to']}" )
+## print( f"To: {message['to']}" )	## cc cc <cc@bclug.ca>
 ## print( f"From: {message['from']}" )
 ## print( f"Subject: {message['subject']}" )
 ## print( f"Received-SPF: {message['Received-SPF']}" )
-
+## sys.exit()
 
 """
 ## message["Content-Transfer-Encoding"] = "QUOTED-PRINTABLE"
@@ -74,7 +91,7 @@ for key,value in message.items():
 	## print( message[0:5] )
 	print( f"key: {key} value: {value}")
 
-sys.exit()
+## sys.exit()
 """
 
 ## No odd wrapping at this stage:
@@ -96,7 +113,7 @@ if message.is_multipart():
 			break
 
 
-
+to_orig = None
 subject_new = None
 
 if body_text:
@@ -110,16 +127,38 @@ else:
 
 
 ## Parse their stupid yank date format and make ISO:
+## From mm/dd/yyyy to yyyy/mm/dd:
 msg_date = message['subject'].strip().split()[-1].split("/")
+
+
+print(f"msg_date: {msg_date}")
+
+month, day, year = msg_date;
+## month, day, year = int(month), int(day), int(year)
+## print(f"Year: {year} month: {month} day: {day} type(year): {type(year)}")
+
+try:
+	if int(year) < int(month) or int(year) < int(day):
+		raise ValueError(
+			f"ERROR parsing date: "
+			f"      year < month: {year} < {month} or "
+			f"      year < day:   {year} < {day}"
+			)
+except ValueError:
+	print( f"ERROR: date string parse failed: yyyy/mm/dd: {year}/{month}/{day}")
+	sys.exit(1)
 
 
 ## Gets wrapped during writing of output...
 subject_new += (
 	f" (Cantonese Word of the Day "
-	f"{msg_date[2].strip()}/{msg_date[0].strip()}/{msg_date[1].strip()})"
+##	f"{msg_date[2].strip()}/{msg_date[0].strip()}/{msg_date[1].strip()})"
+	f"{year.strip()}/{month.strip()}/{day.strip()})"
 	)
 
 print( f"Subject FIXED: {subject_new}" )
+
+## sys.exit("EXIT")
 
 
 ## Got error when trying to assign new value to message["subject"]:
@@ -127,11 +166,16 @@ print( f"Subject FIXED: {subject_new}" )
 del message['Subject']
 message['Subject'] = subject_new
 
+to_orig = message["To"]
+del message["To"]
+message["To"] = to_orig.split()[-1]
 
+## sys.exit(f"TEST OVER, To: {message['To']}")
 
 ## Store output in ../new IMAP folder, it gets picked up by Dovecot
 ## and moved to cur pretty quickly:
-msg_file_output = f"../new/{msg_file_output}"
+## msg_file_output = f"../new/{msg_file_output}"
+msg_file_output = f"{msg_folder_output}/{msg_file_output}"
 
 """
 ## Now an invalid test, since output goes to ../new and IMAP status flags removed

@@ -3,7 +3,8 @@
 ## NOTE: this will change when I migrate servers, switching message storage
 ## from Maildir to Maildir...:LAYOUT=fs
 ##
-IMAP_FOLDER="/home/vmail/bclug.ca/admin/email/.INBOX.Cantonese WotD.raw/cur/"
+## IMAP_FOLDER="/home/vmail/bclug.ca/admin/email/.INBOX.Cantonese WotD.raw/cur/"
+IMAP_FOLDER="/home/vmail/bclug.ca/admin/email/INBOX/Cantonese WotD/raw/cur/"
 
 SCRIPT=/home/uid1/Projects/cantonese-WotD/email_Cantonese_Word_of_the_Day.py
 
