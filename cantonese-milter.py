@@ -14,10 +14,9 @@ logging.basicConfig(
     datefmt="%Y-%m-%d %H:%M:%S"
   )
 
-## Need to chown and chmod the socket, plus check for ./venv:
-import os, stat
-from pwd import getpwnam
 import re
+## Exit cleanly, and check for venv if Milter not found and venv not activated:
+import os
 
 ## import Milter, and if first attempt fails, check for ./venv and try that:
 try:
@@ -66,7 +65,23 @@ from email.policy import default
 
 
 
-SOCKET_FILE = "/var/spool/postfix/cantonese-milter.sock"
+## Handle socket file or TCP port:
+## SOCKET_FILE = "/var/spool/postfix/cantonese-milter.sock"
+## Change order or comment out unused version...
+SOCKET = {
+  "location": "/var/spool/postfix/cantonese-milter.sock",
+  "is_file": True,
+  }
+SOCKET = {
+  "location": "inet:54321@0.0.0.0",
+  "is_file": False,
+  }
+
+if SOCKET["is_file"]:
+	## Need to chown and chmod the socket:
+	import stat
+	from pwd import getpwnam
+
 
 ## Actions to take while analyzing helo:
 ACTIONS = {
@@ -85,6 +100,10 @@ CANTONESE_MILTER_HEADER = "X-cantonese-MILTER-rewritten"
 
 
 def chown_socket():
+	## Skip this if TCP port instead of socket file:
+	if not SOCKET["is_file"]:
+		return
+
 	"""
 		Change owner of socket to postfix.
 	"""
@@ -95,9 +114,9 @@ def chown_socket():
 		uid = getpwnam("postfix").pw_uid
 		gid = getpwnam("postfix").pw_gid
 
-		os.chown(SOCKET_FILE, uid, gid)
+		os.chown(SOCKET["location"], uid, gid)
 
-		logging.debug( f"Changed owner: {SOCKET_FILE} to postfix {uid}:{gid}")
+		logging.debug( f"Changed owner: {SOCKET['location']} to postfix {uid}:{gid}")
 
 	except KeyError as e:
 		logging.critical( f"ERROR getting user postfix: {e}")
@@ -113,14 +132,17 @@ def chown_socket():
 
 
 def file_perms():
+	if not SOCKET["is_file"]:
+		return
+
 	logging.debug( f"file_perms()")
 
 	try:
-		os.chmod(SOCKET_FILE, stat.S_IRUSR | stat.S_IWUSR)
-		file_mode = os.stat(SOCKET_FILE).st_mode
+		os.chmod(SOCKET["location"], stat.S_IRUSR | stat.S_IWUSR)
+		file_mode = os.stat(SOCKET["location"]).st_mode
 
 		perms = [
-			"s" if stat.S_ISSOCK( os.stat(SOCKET_FILE).st_mode) else "?",
+			"s" if stat.S_ISSOCK( os.stat(SOCKET["location"]).st_mode) else "?",
 			"r" if file_mode & stat.S_IRUSR else "-",
 			"w" if file_mode & stat.S_IWUSR else "-",
 			"x" if file_mode & stat.S_IXUSR else "-",
@@ -132,14 +154,14 @@ def file_perms():
 			"x" if file_mode & stat.S_IXOTH else "-",
 			]
 
-		logging.info( f"{''.join(perms)} postfix {SOCKET_FILE}")
+		logging.info( f"{''.join(perms)} postfix {SOCKET['location']}")
 
 	except FileNotFoundError:
-		logging.critical( f"ERROR: {SOCKET_FILE} not found")
+		logging.critical( f"ERROR: {SOCKET['location']} not found")
 		os._exit(233)	## RUNTIME_DIRECTORY  per `systemd-anylyze exit-status`
 
 	except Exception as e:
-		logging.critical( f"ERROR setting perms on {SOCKET_FILE}: {e}")
+		logging.critical( f"ERROR setting perms on {SOCKET['location']}: {e}")
 		cleanup_socket()
 		os._exit(233)	## RUNTIME_DIRECTORY  per `systemd-anylyze exit-status`
 
@@ -251,6 +273,9 @@ class CantoneseMilter(Milter.Base):
       logging.debug( f"eom() self.subject: {self.subject}")
       logging.debug( f"eom() End Of Message self.from_addr: {self.from_addr}")
       ## DO WORK HERE! rewrite Subject:
+      if len(self.subject) == 0:
+        logging.debug( f"EMPTY SUBJECT: return CONTINUE now")
+        return Milter.CONTINUE
       self.rewrite_subject(self.msg_body)
       ## Done
     ## else:
@@ -281,6 +306,7 @@ class CantoneseMilter(Milter.Base):
 
     content_type = message.get_content_type()
     logging.debug(f"PARSED MESSAGE Content-Type: {content_type}")
+    """
     try:
       test_msg = BytesParser(policy=default).parsebytes(
         f"{self.all_headers}\n{email_message}"
@@ -289,6 +315,7 @@ class CantoneseMilter(Milter.Base):
       logging.debug( f"FULL MESSAGE multipart?: {test_msg.is_multipart()}")
     except Exception as e:
       logging.debug( f"FULL MESSAGE Content-Type: error detecting: {e}")
+    """
 
     if content_type == "text/plain":
       body_text = message.get_payload(decode=True).decode(
@@ -385,17 +412,20 @@ class CantoneseMilter(Milter.Base):
 
 
 def cleanup_socket():
+  if not SOCKET["is_file"]:
+    return
+
   try:
-    os.remove(SOCKET_FILE)
-    logging.info( f"Removed socket file {SOCKET_FILE}")
+    os.remove(SOCKET["location"])
+    logging.info( f"Removed socket file {SOCKET['location']}")
   except FileNotFoundError:
-    logging.error( f"File not found: {SOCKET_FILE}")
+    logging.error( f"File not found: {SOCKET['location']}")
   except PermissionError:
-    logging.error( f"Permission denied to remove {SOCKET_FILE}")
+    logging.error( f"Permission denied to remove {SOCKET['location']}")
   except OSError as e:
-    logging.critical( f"ERROR removing socket file {SOCKET_FILE}: {e}")
+    logging.critical( f"ERROR removing socket file {SOCKET['location']}: {e}")
   except Exception as e:
-    logging.critical( f"ERROR removing socket file {SOCKET_FILE}: {e}")
+    logging.critical( f"ERROR removing socket file {SOCKET['location']}: {e}")
 
 
 
@@ -424,13 +454,19 @@ def signal_handler(sig_num, frame):
 
 
 def run_milter():
-	logging.info( f"run_milter() Starting...")
+	logging.info( f"run_milter() Starting... {SOCKET['location']}")
 
 	try:
 		Milter.factory = CantoneseMilter
-		Milter.runmilter("CantoneseMilter", SOCKET_FILE, 10)
+		## Milter.runmilter("CantoneseMilter", SOCKET_FILE, 10)
+		Milter.runmilter(
+			"CantoneseMilter",
+			socketname=SOCKET["location"],
+			timeout=10
+			)
+		logging.info( f"Listening on socket {SOCKET['location']}")
 	except Exception as e:
-		logging.critical( f"ERROR: cannot run milter: {e}")
+		logging.critical( f"ERROR: cannot run milter at {SOCKET['location']}: {e}")
 		os._exit(255)
 
 
