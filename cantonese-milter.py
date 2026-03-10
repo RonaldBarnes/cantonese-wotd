@@ -5,8 +5,8 @@
 
 import logging
 logging.basicConfig(
-  level=logging.DEBUG,
-  ## level=logging.INFO,
+  ## level=logging.DEBUG,
+  level=logging.INFO,
   ## level=logging.WARNING,
   ## level=logging.ERROR,
   ## level=logging.CRITICAL,
@@ -373,7 +373,7 @@ class CantoneseMilter(Milter.Base):
     msg_date = self.subject.strip().split()[-1].split("/")
 
 
-    print(f"msg_date: {msg_date}")
+    logging.debug(f"msg_date: {msg_date}")
 
     month, day, year = msg_date;
     ## month, day, year = int(month), int(day), int(year)
@@ -398,7 +398,7 @@ class CantoneseMilter(Milter.Base):
       f"{year.strip()}/{month.strip()}/{day.strip()})"
       )
 
-    print( f"Subject FIXED: {subject_new}" )
+    logging.info( f"Subject FIXED: {subject_new}" )
 
     ## os._exit(1)
 
@@ -454,7 +454,8 @@ def signal_handler(sig_num, frame):
 
 
 def run_milter():
-	logging.info( f"run_milter() Starting... {SOCKET['location']}")
+	logging.debug( f"run_milter() Starting...")
+	logging.info( f"Listening on {SOCKET['location']}")
 
 	try:
 		Milter.factory = CantoneseMilter
