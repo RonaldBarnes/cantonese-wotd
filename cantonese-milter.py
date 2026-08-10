@@ -349,18 +349,18 @@ class CantoneseMilter(Milter.Base):
     logging.debug( f"BODY DECODED, length:{len(body_text)}")
 
     ## Parse giant string into lines at line feeds, rejecting blanks:
-    result = [line.strip() for line in body_text.strip().split("\r\n")
+    msg_text_array = [line.strip() for line in body_text.strip().split("\r\n")
       if line.strip()
       ]
-    logging.debug( f"RESULT:\n{result[2:15]}")
+    logging.debug( f"msg_text_array:\n{msg_text_array[2:15]}")
 
     ## Grab the Chinese and jyutping portions:
     try:
       ## Now(?) there's preceding stuff on the line - different split()?
-      ## subject_post = result.index('What Does This Word Mean?') + 1
-      subject_pos = next(( i for i,item in enumerate(result)
+      ## subject_pos = msg_text_array.index('What Does This Word Mean?') + 1
+      subject_pos = next(( i for i,item in enumerate(msg_text_array)
         if re.search("What Does This Word Mean?", item)), None)
-      subject_new = ": ".join(result[subject_pos + 1 : subject_pos + 3])
+      subject_new = ": ".join(msg_text_array[subject_pos + 1 : subject_pos + 3])
       logging.debug( f"NEW SUBJECT, unfinished: {subject_new}")
     except Exception as e:
       logging.debug( f"CANNOT FIND key phrase 'What Does This Word Mean?': {e}")
