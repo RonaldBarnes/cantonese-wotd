@@ -58,6 +58,12 @@ from email.parser import BytesParser
 ## from email.parser import Parser
 from email.policy import default
 
+## Force Subject to UTF-8 and base64 encoded, as subject shows gibberish
+## as of 2026/July, i.e.:
+## å£æ¸´: hau2 hot3 (Cantonese Word of the Day 2026/07/30)
+## Should be:
+## 口渴: hau2 hot3 (Cantonese Word of the Day 2026/07/30)
+from base64 import b64encode
 
 
 
@@ -188,7 +194,7 @@ class CantoneseMilter(Milter.Base):
     ##  ip6address, port, flowinfo, scopeid = hostaddr
     ##elif family==socket.AF_UNIX:
     ##  socketpath = hostaddr
-    
+
     ## postfix/smtpd[1337438]: lost connection after CONNECT from unknown[unknown]
     ##     f"connect() hostname:{hostname} "
     ## TypeError: 'NoneType' object is not subscriptable
@@ -224,6 +230,10 @@ class CantoneseMilter(Milter.Base):
       or
       ## From: alerts@cantoneseclass101.com
       f.casefold().find("cantoneseclass101.com") >= 0
+
+      ## From: ME, TESTING!
+      ## or
+      ## f.casefold().find("@bclug.ca") >= 0
       ):
       logging.debug( f"envfrom({f})")
       self.from_addr = f
@@ -356,14 +366,27 @@ class CantoneseMilter(Milter.Base):
 
     ## Grab the Chinese and jyutping portions:
     try:
-      ## Now(?) there's preceding stuff on the line - different split()?
-      ## subject_pos = msg_text_array.index('What Does This Word Mean?') + 1
-      subject_pos = next(( i for i,item in enumerate(msg_text_array)
+      ## Find "What Does This Word Mean?", then process lines that follow:
+      msg_start_index = next(( i for i,item in enumerate(msg_text_array)
         if re.search("What Does This Word Mean?", item)), None)
-      subject_new = ": ".join(msg_text_array[subject_pos + 1 : subject_pos + 3])
+
+      ## Thunderbird Android now shows gibberish as of 2026/July
+      ## Must explicitely specify encoding for Kanji
+      ## format is: =?UTF-8?B?$base64-encoded-kanji?=: jyutping ...
+      ##
+      ## NOTE: final .decode() is from bytes to string
+      subject_new = f'=?UTF-8?B?{b64encode( msg_text_array[msg_start_index + 1].encode("utf-8") ).decode()}?='
+
+      logging.debug(f"{subject_new}: {msg_text_array[msg_start_index + 2]}")
+      subject_new += ": " + msg_text_array[msg_start_index + 2]
+      ##
+      ## Non-encoded version, worked for 2025-2026 August:
+      ## subject_new = ": ".join(msg_text_array[msg_start_index + 1 : msg_start_index + 3])
+
       logging.debug( f"NEW SUBJECT, unfinished: {subject_new}")
     except Exception as e:
-      logging.debug( f"CANNOT FIND key phrase 'What Does This Word Mean?': {e}")
+      logging.debug( f"{e}")
+      logging.debug( f"Trying to find key phrase 'What Does This Word Mean?'")
       os._exit(1)
 
     ## Parse their stupid yank date format and make ISO:
